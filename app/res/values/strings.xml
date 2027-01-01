@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screenshot_service_desc">Lets Morals Keyboard put a screenshot on your clipboard from the keyboard. It does not read your screen or typing.</string>
+</resources>

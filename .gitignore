@@ -1,0 +1,12 @@
+toolchain/
+build/
+downloads/
+test-models/
+tinyasr-src/
+avro-py/
+*.apk
+*.idsig
+*.keystore
+*.log
+*.bak
+*.so
