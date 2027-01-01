@@ -1,13 +1,16 @@
 #!/bin/bash
 # Manual APK build (no Gradle): Rust TinyASR -> JNI .so -> javac -> d8 -> aapt2 -> sign.
 set -e
-cd ~/workspace/keyboard-app
-export JAVA_HOME=$PWD/toolchain/jdk
-export ANDROID_HOME=$PWD/toolchain/android-sdk
-export RUSTUP_HOME=$PWD/toolchain/rustup
-export CARGO_HOME=$PWD/toolchain/cargo
-export PATH=$JAVA_HOME/bin:$CARGO_HOME/bin:$PATH
-NDK=$ANDROID_HOME/ndk/26.3.11579264
+cd "$(dirname "$0")"
+# Local toolchain if present; on CI these come from the runner environment.
+if [ -d "$PWD/toolchain/jdk" ]; then
+  export JAVA_HOME=$PWD/toolchain/jdk
+  export ANDROID_HOME=$PWD/toolchain/android-sdk
+  export RUSTUP_HOME=$PWD/toolchain/rustup
+  export CARGO_HOME=$PWD/toolchain/cargo
+  export PATH=$JAVA_HOME/bin:$CARGO_HOME/bin:$PATH
+fi
+NDK=${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/26.3.11579264}
 LLVM=$NDK/toolchains/llvm/prebuilt/linux-x86_64
 BT=$ANDROID_HOME/build-tools/34.0.0
 AJAR=$ANDROID_HOME/platforms/android-34/android.jar
@@ -43,7 +46,7 @@ $BT/d8 --release --min-api 24 --lib $AJAR --output $OUT/dex $(find $OUT/classes 
 echo "== packaging APK"
 $BT/aapt2 compile --dir app/res -o $OUT/res.zip
 $BT/aapt2 link -o $OUT/unsigned.apk -I $AJAR --manifest app/AndroidManifest.xml \
-  --version-code 19 --version-name 2.8 \
+  --version-code ${VERSION_CODE:-19} --version-name ${VERSION_NAME:-2.8} \
   -A app/assets $OUT/res.zip
 # Append dex + native lib WITHOUT recompressing existing entries:
 # Android 11+ refuses to install if resources.arsc is compressed.
