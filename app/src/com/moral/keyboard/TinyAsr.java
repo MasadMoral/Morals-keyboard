@@ -52,9 +52,9 @@ public class TinyAsr {
 
     // exact decompressed sizes; a truncated file must re-download, never reach native code
     private static long expectedSize(String lang) {
-        return lang.equals("bn") ? 35834382L : 33400935L;
+        return lang.equals("bn") ? 40115488L : 38257705L;
     }
-    private static final long VAD_SIZE = 1936861L;
+    private static final long VAD_SIZE = 2204103L;
 
     public static boolean modelsReady(Context ctx, String lang) {
         return asrFile(ctx, lang).length() == expectedSize(lang)
