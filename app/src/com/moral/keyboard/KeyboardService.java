@@ -3087,7 +3087,7 @@ public class KeyboardService extends InputMethodService {
                     else clearStrip();
                 }
             });
-        } catch (final Exception e) {
+        } catch (final Throwable e) {
             ui.post(new Runnable() {
                 public void run() {
                     InputConnection c = ic();

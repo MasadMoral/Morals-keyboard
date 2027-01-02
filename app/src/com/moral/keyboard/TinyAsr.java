@@ -50,17 +50,24 @@ public class TinyAsr {
         return new File(modelDir(ctx), "silero_vad.onnx");
     }
 
+    // exact decompressed sizes; a truncated file must re-download, never reach native code
+    private static long expectedSize(String lang) {
+        return lang.equals("bn") ? 35834382L : 33400935L;
+    }
+    private static final long VAD_SIZE = 1936861L;
+
     public static boolean modelsReady(Context ctx, String lang) {
-        return asrFile(ctx, lang).length() > 1000000 && vadFile(ctx).length() > 100000;
+        return asrFile(ctx, lang).length() == expectedSize(lang)
+                && vadFile(ctx).length() == VAD_SIZE;
     }
 
     /** Download (once) the pack for lang + VAD. Blocking; call off the UI thread. */
     public static void ensureModels(Context ctx, String lang, Progress progress) throws Exception {
-        if (vadFile(ctx).length() <= 100000) {
+        if (vadFile(ctx).length() != VAD_SIZE) {
             downloadGz(BASE + "silero_vad.onnx.gz", vadFile(ctx), "voice detector", progress);
         }
         File asr = asrFile(ctx, lang);
-        if (asr.length() <= 1000000) {
+        if (asr.length() != expectedSize(lang)) {
             String pack = lang.equals("bn") ? "bn.tzf.gz" : "en-ru-uk.tzf.gz";
             String label = lang.equals("bn") ? "Bangla voice model (~36 MB)" : "English voice model (~33 MB)";
             downloadGz(BASE + pack, asr, label, progress);

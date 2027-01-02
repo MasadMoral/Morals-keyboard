@@ -1,4 +1,4 @@
-/* JNI bridge between com.rayan.keys.TinyAsr and Telegram TinyASR (Apache-2.0). */
+/* JNI bridge between com.moral.keyboard.TinyAsr and Telegram TinyASR (Apache-2.0). */
 #include <jni.h>
 #include <stdlib.h>
 #include <string.h>
@@ -7,7 +7,7 @@
 static char g_err[512] = "";
 
 JNIEXPORT jlong JNICALL
-Java_com_rayan_keys_TinyAsr_nativeLoad(JNIEnv *env, jclass cls, jstring asr_path, jstring vad_path) {
+Java_com_moral_keyboard_TinyAsr_nativeLoad(JNIEnv *env, jclass cls, jstring asr_path, jstring vad_path) {
     const char *asr = (*env)->GetStringUTFChars(env, asr_path, NULL);
     const char *vad = (*env)->GetStringUTFChars(env, vad_path, NULL);
     g_err[0] = '\0';
@@ -19,12 +19,12 @@ Java_com_rayan_keys_TinyAsr_nativeLoad(JNIEnv *env, jclass cls, jstring asr_path
 }
 
 JNIEXPORT void JNICALL
-Java_com_rayan_keys_TinyAsr_nativeFree(JNIEnv *env, jclass cls, jlong model) {
+Java_com_moral_keyboard_TinyAsr_nativeFree(JNIEnv *env, jclass cls, jlong model) {
     tinyasr_free((tinyasr_models *)(intptr_t)model);
 }
 
 JNIEXPORT jlong JNICALL
-Java_com_rayan_keys_TinyAsr_nativeSessionNew(JNIEnv *env, jclass cls, jlong model, jstring lang) {
+Java_com_moral_keyboard_TinyAsr_nativeSessionNew(JNIEnv *env, jclass cls, jlong model, jstring lang) {
     const char *l = (*env)->GetStringUTFChars(env, lang, NULL);
     g_err[0] = '\0';
     tinyasr_session *s = tinyasr_session_new((tinyasr_models *)(intptr_t)model, l, NULL, 0, 0,
@@ -34,7 +34,7 @@ Java_com_rayan_keys_TinyAsr_nativeSessionNew(JNIEnv *env, jclass cls, jlong mode
 }
 
 JNIEXPORT jstring JNICALL
-Java_com_rayan_keys_TinyAsr_nativeSessionPush(JNIEnv *env, jclass cls, jlong session, jfloatArray pcm) {
+Java_com_moral_keyboard_TinyAsr_nativeSessionPush(JNIEnv *env, jclass cls, jlong session, jfloatArray pcm) {
     jsize n = (*env)->GetArrayLength(env, pcm);
     jfloat *buf = (*env)->GetFloatArrayElements(env, pcm, NULL);
     const char *events = tinyasr_session_push((tinyasr_session *)(intptr_t)session, buf, (size_t)n);
@@ -43,17 +43,17 @@ Java_com_rayan_keys_TinyAsr_nativeSessionPush(JNIEnv *env, jclass cls, jlong ses
 }
 
 JNIEXPORT jstring JNICALL
-Java_com_rayan_keys_TinyAsr_nativeSessionFinish(JNIEnv *env, jclass cls, jlong session) {
+Java_com_moral_keyboard_TinyAsr_nativeSessionFinish(JNIEnv *env, jclass cls, jlong session) {
     const char *events = tinyasr_session_finish((tinyasr_session *)(intptr_t)session);
     return (*env)->NewStringUTF(env, events ? events : "[]");
 }
 
 JNIEXPORT void JNICALL
-Java_com_rayan_keys_TinyAsr_nativeSessionFree(JNIEnv *env, jclass cls, jlong session) {
+Java_com_moral_keyboard_TinyAsr_nativeSessionFree(JNIEnv *env, jclass cls, jlong session) {
     tinyasr_session_free((tinyasr_session *)(intptr_t)session);
 }
 
 JNIEXPORT jstring JNICALL
-Java_com_rayan_keys_TinyAsr_nativeLastError(JNIEnv *env, jclass cls) {
+Java_com_moral_keyboard_TinyAsr_nativeLastError(JNIEnv *env, jclass cls) {
     return (*env)->NewStringUTF(env, g_err[0] ? g_err : "unknown error");
 }

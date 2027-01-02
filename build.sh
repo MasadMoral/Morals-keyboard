@@ -46,7 +46,7 @@ $BT/d8 --release --min-api 24 --lib $AJAR --output $OUT/dex $(find $OUT/classes 
 echo "== packaging APK"
 $BT/aapt2 compile --dir app/res -o $OUT/res.zip
 $BT/aapt2 link -o $OUT/unsigned.apk -I $AJAR --manifest app/AndroidManifest.xml \
-  --version-code ${VERSION_CODE:-25} --version-name ${VERSION_NAME:-3.4} \
+  --version-code ${VERSION_CODE:-26} --version-name ${VERSION_NAME:-3.5} \
   -A app/assets $OUT/res.zip
 # Append dex + native lib WITHOUT recompressing existing entries:
 # Android 11+ refuses to install if resources.arsc is compressed.
