@@ -15,26 +15,37 @@ LLVM=$NDK/toolchains/llvm/prebuilt/linux-x86_64
 BT=$ANDROID_HOME/build-tools/34.0.0
 AJAR=$ANDROID_HOME/platforms/android-34/android.jar
 OUT=$PWD/build
-mkdir -p $OUT/classes $OUT/dex app/lib/arm64-v8a
+mkdir -p $OUT/classes $OUT/dex app/lib/arm64-v8a app/lib/armeabi-v7a
 
-echo "== building TinyASR (Rust, aarch64-linux-android)"
-cd tinyasr-src
-CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$LLVM/bin/aarch64-linux-android24-clang \
-CC_aarch64_linux_android=$LLVM/bin/aarch64-linux-android24-clang \
-AR_aarch64_linux_android=$LLVM/bin/llvm-ar \
-cargo build --release --features c-api --target aarch64-linux-android
-cd ..
+# arm64 + 32-bit ARM, so older/budget phones can install too
+if command -v rustup >/dev/null 2>&1; then
+  rustup target add aarch64-linux-android armv7-linux-androideabi >/dev/null 2>&1 || true
+fi
 
-echo "== building JNI bridge"
-$LLVM/bin/aarch64-linux-android24-clang -shared -fPIC -O2 \
-  -I tinyasr-src/include \
-  -I $LLVM/sysroot/usr/include \
-  app/jni/tinyasr_jni.c \
-  tinyasr-src/target/aarch64-linux-android/release/libtinyasr.a \
-  -llog -ldl -lm \
-  -o app/lib/arm64-v8a/libtinyasr_jni.so
-$LLVM/bin/llvm-strip app/lib/arm64-v8a/libtinyasr_jni.so
-ls -la app/lib/arm64-v8a/
+build_native() {
+  RUST_TARGET=$1; CLANG_PREFIX=$2; ABI=$3; ENV_SUFFIX=$4
+  echo "== building TinyASR (Rust, $RUST_TARGET)"
+  cd tinyasr-src
+  EXTRA_RUSTFLAGS=""
+  if [ "$ABI" = "armeabi-v7a" ]; then EXTRA_RUSTFLAGS="-C target-feature=+neon"; fi
+  env RUSTFLAGS="$EXTRA_RUSTFLAGS" CARGO_TARGET_${ENV_SUFFIX}_LINKER=$LLVM/bin/${CLANG_PREFIX}24-clang \
+      CC_$(echo $RUST_TARGET | tr '-' '_')=$LLVM/bin/${CLANG_PREFIX}24-clang \
+      AR_$(echo $RUST_TARGET | tr '-' '_')=$LLVM/bin/llvm-ar \
+      cargo build --release --features c-api --target $RUST_TARGET
+  cd ..
+  echo "== building JNI bridge ($ABI)"
+  $LLVM/bin/${CLANG_PREFIX}24-clang -shared -fPIC -O2 \
+    -I tinyasr-src/include \
+    -I $LLVM/sysroot/usr/include \
+    app/jni/tinyasr_jni.c \
+    tinyasr-src/target/$RUST_TARGET/release/libtinyasr.a \
+    -llog -ldl -lm \
+    -o app/lib/$ABI/libtinyasr_jni.so
+  $LLVM/bin/llvm-strip app/lib/$ABI/libtinyasr_jni.so
+}
+build_native aarch64-linux-android aarch64-linux-android arm64-v8a AARCH64_LINUX_ANDROID
+build_native armv7-linux-androideabi armv7a-linux-androideabi armeabi-v7a ARMV7_LINUX_ANDROIDEABI
+ls -la app/lib/arm64-v8a/ app/lib/armeabi-v7a/
 
 echo "== compiling Java"
 find app/src -name '*.java' > $OUT/sources.txt
@@ -46,13 +57,14 @@ $BT/d8 --release --min-api 24 --lib $AJAR --output $OUT/dex $(find $OUT/classes 
 echo "== packaging APK"
 $BT/aapt2 compile --dir app/res -o $OUT/res.zip
 $BT/aapt2 link -o $OUT/unsigned.apk -I $AJAR --manifest app/AndroidManifest.xml \
-  --version-code ${VERSION_CODE:-27} --version-name ${VERSION_NAME:-3.6} \
+  --version-code ${VERSION_CODE:-28} --version-name ${VERSION_NAME:-3.7} \
   -A app/assets $OUT/res.zip
 # Append dex + native lib WITHOUT recompressing existing entries:
 # Android 11+ refuses to install if resources.arsc is compressed.
 cd $OUT/dex && zip -q ../unsigned.apk classes.dex && cd ../..
-mkdir -p $OUT/stage/lib/arm64-v8a
+mkdir -p $OUT/stage/lib/arm64-v8a $OUT/stage/lib/armeabi-v7a
 cp app/lib/arm64-v8a/libtinyasr_jni.so $OUT/stage/lib/arm64-v8a/
+cp app/lib/armeabi-v7a/libtinyasr_jni.so $OUT/stage/lib/armeabi-v7a/
 cd $OUT/stage && zip -q -r ../unsigned.apk lib && cd ../..
 
 $BT/zipalign -f 4 $OUT/unsigned.apk $OUT/aligned.apk
