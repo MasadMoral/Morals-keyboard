@@ -851,6 +851,38 @@ public class KeyboardService extends InputMethodService {
         bar.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(52)));
 
+        // Dedicated button, always visible at the far left: › opens the
+        // feature bar, ‹ returns to suggestions.
+        TextView toggle = new TextView(this);
+        toggle.setText(featureBarOpen ? "‹" : "›");
+        toggle.setTextColor(0xFF000000);
+        toggle.setTextSize(24);
+        toggle.setTypeface(null, android.graphics.Typeface.BOLD);
+        toggle.setGravity(Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable circle =
+                new android.graphics.drawable.GradientDrawable();
+        circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        circle.setColor(ENTER_BG);
+        toggle.setBackground(circle);
+        LinearLayout.LayoutParams toggleLp =
+                new LinearLayout.LayoutParams(dp(40), dp(40));
+        toggleLp.gravity = Gravity.CENTER_VERTICAL;
+        toggleLp.setMargins(dp(2), 0, dp(4), 0);
+        toggle.setLayoutParams(toggleLp);
+        toggle.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                featureBarOpen = !featureBarOpen;
+                panel = PANEL_NONE;
+                buildKeyboard();
+                if (!featureBarOpen) {
+                    if (banglaMode && roman.length() > 0) showAvroSuggestions();
+                    else if (banglaMode) showAvroNextWords();
+                    else updateSuggestions();
+                }
+            }
+        });
+        bar.addView(toggle);
+
         toolbarIcons = newRow();
         toolbarIcons.setLayoutParams(new LinearLayout.LayoutParams(0, dp(52), 1f));
 
@@ -858,23 +890,6 @@ public class KeyboardService extends InputMethodService {
             toolbarIcons.addView(toolbarKey("back", new Runnable() {
                 public void run() { panel = PANEL_NONE; buildKeyboard(); }
             }));
-        } else if (featureBarOpen && showSuggestions) {
-            TextView back = new TextView(this);
-            back.setText("‹");
-            back.setTextColor(keyText);
-            back.setTextSize(26);
-            back.setGravity(Gravity.CENTER);
-            back.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(52)));
-            back.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    featureBarOpen = false;
-                    buildKeyboard();
-                    if (banglaMode && roman.length() > 0) showAvroSuggestions();
-                    else if (banglaMode) showAvroNextWords();
-                    else updateSuggestions();
-                }
-            });
-            toolbarIcons.addView(back);
         }
         toolbarIcons.addView(toolbarKey("emoji", new Runnable() {
             public void run() { openEmojiPanel(); }
@@ -2052,7 +2067,6 @@ public class KeyboardService extends InputMethodService {
             public void run() {
                 if (suggestionRow == null || toolbarIcons == null) return;
                 suggestionRow.removeAllViews();
-                suggestionRow.addView(featureBarButton());
                 for (int i = 0; i < displays.size(); i++) {
                     final String display = displays.get(i);
                     final String romanWord = romanWords.get(i);
@@ -2256,7 +2270,6 @@ public class KeyboardService extends InputMethodService {
             public void run() {
                 if (suggestionRow == null || toolbarIcons == null) return;
                 suggestionRow.removeAllViews();
-                suggestionRow.addView(featureBarButton());
                 for (int i = 0; i < displays.size(); i++) {
                     final String display = displays.get(i);
                     TextView tv = new TextView(KeyboardService.this);
