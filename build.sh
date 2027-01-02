@@ -46,7 +46,7 @@ $BT/d8 --release --min-api 24 --lib $AJAR --output $OUT/dex $(find $OUT/classes 
 echo "== packaging APK"
 $BT/aapt2 compile --dir app/res -o $OUT/res.zip
 $BT/aapt2 link -o $OUT/unsigned.apk -I $AJAR --manifest app/AndroidManifest.xml \
-  --version-code ${VERSION_CODE:-21} --version-name ${VERSION_NAME:-3.0} \
+  --version-code ${VERSION_CODE:-22} --version-name ${VERSION_NAME:-3.1} \
   -A app/assets $OUT/res.zip
 # Append dex + native lib WITHOUT recompressing existing entries:
 # Android 11+ refuses to install if resources.arsc is compressed.
@@ -57,12 +57,12 @@ cd $OUT/stage && zip -q -r ../unsigned.apk lib && cd ../..
 
 $BT/zipalign -f 4 $OUT/unsigned.apk $OUT/aligned.apk
 
-if [ ! -f rayan-keys.keystore ]; then
-  keytool -genkeypair -keystore rayan-keys.keystore -alias rayan -keyalg RSA -keysize 2048 \
+if [ ! -f moral-keyboard.keystore ]; then
+  keytool -genkeypair -keystore moral-keyboard.keystore -alias moral -keyalg RSA -keysize 2048 \
     -validity 10000 -storepass android -keypass android \
-    -dname "CN=Rayan Keys, O=Rayan, C=BD"
+    -dname "CN=Morals Keyboard, O=Moral, C=BD"
 fi
-$BT/apksigner sign --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --ks rayan-keys.keystore --ks-pass pass:android --key-pass pass:android \
+$BT/apksigner sign --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --ks moral-keyboard.keystore --ks-pass pass:android --key-pass pass:android \
   --out $PWD/morals-keyboard.apk $OUT/aligned.apk
 $BT/apksigner verify --verbose $PWD/morals-keyboard.apk | head -5
 $BT/aapt2 dump badging $PWD/morals-keyboard.apk | head -8
