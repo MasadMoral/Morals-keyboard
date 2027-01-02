@@ -1937,9 +1937,10 @@ public class KeyboardService extends InputMethodService {
         if (banglaMode && roman.length() > 0) {
             roman.deleteCharAt(roman.length() - 1);
             if (roman.length() == 0) {
+                c.setComposingText("", 1);
                 c.finishComposingText();
-                hideSuggestions();
                 clearStrip();
+                showAvroNextWords();
             } else {
                 updateComposing();
             }
@@ -1958,6 +1959,7 @@ public class KeyboardService extends InputMethodService {
             }
             c.deleteSurroundingText(deleteCount, 0);
             if (!banglaMode) updateSuggestions();
+            else showAvroNextWords();
         }
     }
 
@@ -3078,6 +3080,7 @@ public class KeyboardService extends InputMethodService {
                     if (!finalText.isEmpty()) {
                         commitTracked(finalText + " ");
                     } else if (c != null) {
+                        c.setComposingText("", 1);
                         c.finishComposingText();
                     }
                     if (finalText.isEmpty()) setStrip("🎤 Heard nothing — try again");
@@ -3088,7 +3091,10 @@ public class KeyboardService extends InputMethodService {
             ui.post(new Runnable() {
                 public void run() {
                     InputConnection c = ic();
-                    if (c != null) c.finishComposingText();
+                    if (c != null) {
+                        c.setComposingText("", 1);
+                        c.finishComposingText();
+                    }
                     setStrip("⚠ " + e.getMessage());
                 }
             });
