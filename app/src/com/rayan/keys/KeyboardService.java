@@ -101,6 +101,7 @@ public class KeyboardService extends InputMethodService {
     private boolean symbolsMode = false;
     private boolean numpadMode = false;
     private boolean autoNumpad = false;
+    private boolean featureBarOpen = false;
     private boolean symbols2 = false;
     private boolean shift = false;
     private boolean capsLock = false;
@@ -321,6 +322,9 @@ public class KeyboardService extends InputMethodService {
         captureClipboard();
         if (root != null) buildKeyboard();
         maybeAutoCap();
+        if (showSuggestions && !isPasswordField() && panel == PANEL_NONE && !numpadMode) {
+            if (banglaMode) showAvroNextWords(); else updateSuggestions();
+        }
     }
 
     @Override
@@ -854,6 +858,23 @@ public class KeyboardService extends InputMethodService {
             toolbarIcons.addView(toolbarKey("back", new Runnable() {
                 public void run() { panel = PANEL_NONE; buildKeyboard(); }
             }));
+        } else if (featureBarOpen && showSuggestions) {
+            TextView back = new TextView(this);
+            back.setText("‹");
+            back.setTextColor(keyText);
+            back.setTextSize(26);
+            back.setGravity(Gravity.CENTER);
+            back.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(52)));
+            back.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    featureBarOpen = false;
+                    buildKeyboard();
+                    if (banglaMode && roman.length() > 0) showAvroSuggestions();
+                    else if (banglaMode) showAvroNextWords();
+                    else updateSuggestions();
+                }
+            });
+            toolbarIcons.addView(back);
         }
         toolbarIcons.addView(toolbarKey("emoji", new Runnable() {
             public void run() { openEmojiPanel(); }
@@ -867,16 +888,16 @@ public class KeyboardService extends InputMethodService {
             }
         }));
         toolbarIcons.addView(toolbarKey("cursor", new Runnable() {
-            public void run() { panel = PANEL_CURSOR; buildKeyboard(); }
+            public void run() { featureBarOpen = false; panel = PANEL_CURSOR; buildKeyboard(); }
         }));
         toolbarIcons.addView(toolbarKey("grid", new Runnable() {
-            public void run() { panel = PANEL_CUSTOMIZE; buildKeyboard(); }
+            public void run() { featureBarOpen = false; panel = PANEL_CUSTOMIZE; buildKeyboard(); }
         }));
         toolbarIcons.addView(toolbarKey("clipboard", new Runnable() {
-            public void run() { panel = PANEL_CLIPBOARD; buildKeyboard(); }
+            public void run() { featureBarOpen = false; panel = PANEL_CLIPBOARD; buildKeyboard(); }
         }));
         toolbarIcons.addView(toolbarKey("gear", new Runnable() {
-            public void run() { panel = PANEL_CUSTOMIZE; buildKeyboard(); }
+            public void run() { featureBarOpen = false; panel = PANEL_CUSTOMIZE; buildKeyboard(); }
         }));
         bar.addView(toolbarIcons);
 
@@ -1859,8 +1880,13 @@ public class KeyboardService extends InputMethodService {
         } else {
             commitTracked(" ");
         }
-        hideSuggestions();
         maybeAutoCap();
+        // Gboard keeps suggestions up after a word: show next-word predictions.
+        if (showSuggestions && !isPasswordField()) {
+            if (banglaMode) showAvroNextWords(); else updateSuggestions();
+        } else {
+            hideSuggestions();
+        }
     }
 
     /** Double-tap space in English becomes ". " like Gboard. */
@@ -1962,7 +1988,7 @@ public class KeyboardService extends InputMethodService {
         InputConnection c = ic();
         String conv = converted();
         if (c != null) c.setComposingText(conv, 1);
-        if (showSuggestions && !isPasswordField()) {
+        if (showSuggestions && !isPasswordField() && !featureBarOpen) {
             showAvroSuggestions();
         } else {
             setStrip(roman.toString() + "  →  " + conv);
@@ -2026,6 +2052,7 @@ public class KeyboardService extends InputMethodService {
             public void run() {
                 if (suggestionRow == null || toolbarIcons == null) return;
                 suggestionRow.removeAllViews();
+                suggestionRow.addView(featureBarButton());
                 for (int i = 0; i < displays.size(); i++) {
                     final String display = displays.get(i);
                     final String romanWord = romanWords.get(i);
@@ -2042,8 +2069,8 @@ public class KeyboardService extends InputMethodService {
                             if (romanWord != null) {
                                 learnWord(true, romanWord.toLowerCase(), 2);
                             }
-                            hideSuggestions();
                             clearStrip();
+                            showAvroNextWords();
                         }
                     });
                     suggestionRow.addView(tv);
@@ -2118,59 +2145,277 @@ public class KeyboardService extends InputMethodService {
         return text.substring(i);
     }
 
+    /** Gboard-style suggestions: always on while typing. Exact typed word
+     *  first, then completions; after a space, next-word predictions. */
     private void updateSuggestions() {
+        if (featureBarOpen) return;
         if (banglaMode || !showSuggestions || panel != PANEL_NONE || isPasswordField()) {
             hideSuggestions();
             return;
         }
         final String partial = currentPartialWord();
-        if (partial.length() < 2) {
-            hideSuggestions();
-            return;
-        }
-        String lower = partial.toLowerCase();
-        List<String> matches = new ArrayList<>();
-        for (String word : dictionary) {
-            if (word.startsWith(lower) && !word.equals(lower)) {
-                matches.add(word);
-                if (matches.size() >= 3) break;
+        final List<String> displays = new ArrayList<>();
+        final boolean replacePartial;
+        if (partial.length() == 0) {
+            replacePartial = false;
+            for (String w : nextWordPredictions()) {
+                if (displays.size() >= 4) break;
+                if (!displays.contains(w)) displays.add(w);
+            }
+        } else {
+            replacePartial = true;
+            String lower = partial.toLowerCase();
+            boolean capitalize = Character.isUpperCase(partial.charAt(0));
+            displays.add(partial); // exact word as typed, always shown
+            JSONObject learned = learnedCounts(false);
+            List<Object[]> scored = new ArrayList<>();
+            List<String> candidates = new ArrayList<>(dictionary);
+            Iterator<String> it = learned.keys();
+            while (it.hasNext()) {
+                String w = it.next();
+                if (!candidates.contains(w)) candidates.add(w);
+            }
+            for (int rank = 0; rank < candidates.size(); rank++) {
+                String word = candidates.get(rank);
+                if (word.equals(lower)) continue;
+                if (word.startsWith(lower)) {
+                    scored.add(new Object[]{rank - learned.optInt(word, 0) * 500, word});
+                }
+            }
+            Collections.sort(scored, new Comparator<Object[]>() {
+                public int compare(Object[] a, Object[] b) {
+                    return Integer.compare((Integer) a[0], (Integer) b[0]);
+                }
+            });
+            for (Object[] e : scored) {
+                if (displays.size() >= 4) break;
+                String word = (String) e[1];
+                String display = capitalize
+                        ? Character.toUpperCase(word.charAt(0)) + word.substring(1)
+                        : word;
+                if (!displays.contains(display)) displays.add(display);
+            }
+            // Correctly typed complete word with no completions: still show
+            // next-word predictions beside it, like Gboard.
+            if (displays.size() < 4 && dictionary.contains(lower)) {
+                for (String w : predictionsAfter(lower)) {
+                    if (displays.size() >= 4) break;
+                    if (!displays.contains(w)) displays.add(w);
+                }
             }
         }
-        if (matches.isEmpty()) {
-            hideSuggestions();
-            return;
-        }
-        final boolean capitalize = Character.isUpperCase(partial.charAt(0));
+        if (displays.isEmpty()) { hideSuggestions(); return; }
+        showSuggestionStrip(displays, new SuggestionTap() {
+            public void onTap(String display) {
+                InputConnection c = ic();
+                if (c == null) return;
+                if (replacePartial) {
+                    String now = currentPartialWord();
+                    // Next-word predictions shown beside a complete word insert
+                    // after it instead of replacing it.
+                    boolean isCompletion = display.toLowerCase()
+                            .startsWith(now.toLowerCase());
+                    if (isCompletion) {
+                        c.deleteSurroundingText(now.length(), 0);
+                        commitTracked(display + " ");
+                    } else {
+                        commitTracked(" " + display + " ");
+                    }
+                } else {
+                    commitTracked(display + " ");
+                }
+                learnWord(false, display.toLowerCase(), 2);
+                maybeAutoCap();
+                updateSuggestions();
+            }
+        });
+    }
+
+    interface SuggestionTap { void onTap(String display); }
+
+    /** Dedicated left button: switch between suggestions and feature bar. */
+    private TextView featureBarButton() {
+        TextView tv = new TextView(this);
+        tv.setText("›");
+        tv.setTextColor(keyText);
+        tv.setTextSize(26);
+        tv.setGravity(Gravity.CENTER);
+        tv.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(52)));
+        tv.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                featureBarOpen = true;
+                buildKeyboard();
+            }
+        });
+        return tv;
+    }
+
+    private void showSuggestionStrip(final List<String> displays,
+                                     final SuggestionTap tap) {
         ui.post(new Runnable() {
             public void run() {
                 if (suggestionRow == null || toolbarIcons == null) return;
                 suggestionRow.removeAllViews();
-                for (final String match : matches) {
-                    final String display = capitalize
-                            ? Character.toUpperCase(match.charAt(0)) + match.substring(1)
-                            : match;
+                suggestionRow.addView(featureBarButton());
+                for (int i = 0; i < displays.size(); i++) {
+                    final String display = displays.get(i);
                     TextView tv = new TextView(KeyboardService.this);
                     tv.setText(display);
                     tv.setTextColor(keyText);
                     tv.setTextSize(17);
+                    if (i == 0) tv.setTypeface(null, android.graphics.Typeface.BOLD);
                     tv.setGravity(Gravity.CENTER);
                     tv.setLayoutParams(new LinearLayout.LayoutParams(0, dp(52), 1f));
                     tv.setOnClickListener(new View.OnClickListener() {
-                        public void onClick(View v) {
-                            InputConnection c = ic();
-                            if (c == null) return;
-                            String now = currentPartialWord();
-                            c.deleteSurroundingText(now.length(), 0);
-                            commitTracked(display + " ");
-                            hideSuggestions();
-                            maybeAutoCap();
-                        }
+                        public void onClick(View v) { tap.onTap(display); }
                     });
                     suggestionRow.addView(tv);
                 }
                 toolbarIcons.setVisibility(View.GONE);
                 if (statusText != null) statusText.setVisibility(View.GONE);
                 suggestionRow.setVisibility(View.VISIBLE);
+            }
+        });
+    }
+
+    private String lastWordBeforeCursor() {
+        InputConnection c = ic();
+        if (c == null) return "";
+        CharSequence before = c.getTextBeforeCursor(60, 0);
+        if (before == null) return "";
+        String text = before.toString().trim();
+        int i = text.length() - 1;
+        while (i >= 0 && (Character.isLetter(text.charAt(i))
+                || text.charAt(i) == '\'')) i--;
+        return text.substring(i + 1).toLowerCase();
+    }
+
+    private List<String> nextWordPredictions() {
+        return predictionsAfter(lastWordBeforeCursor());
+    }
+
+    private List<String> predictionsAfter(String word) {
+        String[][] table = {
+            {"i", "am|will|have|don't"},
+            {"you", "are|can|will|know"},
+            {"thank", "you|you so much|god"},
+            {"thanks", "for|a lot|bro"},
+            {"good", "morning|night|luck|job"},
+            {"how", "are|is|much|many"},
+            {"are", "you|we|they"},
+            {"what", "is|are|do|time"},
+            {"where", "are|is|do"},
+            {"when", "are|is|will"},
+            {"please", "send|let|help|wait"},
+            {"let", "me|us|it"},
+            {"going", "to|home|out"},
+            {"want", "to|you|it"},
+            {"need", "to|you|help"},
+            {"will", "be|come|send|call"},
+            {"can", "you|we|i"},
+            {"do", "you|not|it"},
+            {"did", "you|not"},
+            {"happy", "birthday|new year"},
+            {"see", "you|later|tomorrow"},
+            {"call", "me|you|later"},
+            {"send", "me|it|the"},
+            {"come", "here|home|tomorrow"},
+            {"the", "same|best|first|only"},
+            {"a", "lot|little|good|new"},
+            {"is", "it|that|there|good"},
+            {"it", "is|was|will"},
+            {"this", "is|will|one"},
+            {"that", "is|was|one"},
+            {"my", "name|phone|friend|brother"},
+            {"your", "name|phone|message"},
+            {"of", "the|course|my"},
+            {"to", "be|the|you|go"},
+            {"in", "the|a|my|dhaka"},
+            {"on", "the|my|time"},
+            {"for", "you|me|the|that"},
+            {"and", "then|also|you|i"},
+            {"but", "i|you|it"},
+            {"so", "much|good|happy"},
+            {"very", "good|much|happy|soon"},
+            {"right", "now|here|away"},
+            {"tomorrow", "morning|night|i"},
+            {"today", "is|i|we"},
+            {"now", "i|we|it"},
+        };
+        List<String> out = new ArrayList<>();
+        for (String[] row : table) {
+            if (row[0].equals(word)) {
+                for (String w : row[1].split("\\|")) out.add(w);
+                return out;
+            }
+        }
+        // Frequent starters / learned words as fallback, like Gboard.
+        JSONObject learned = learnedCounts(false);
+        List<Object[]> scored = new ArrayList<>();
+        Iterator<String> it = learned.keys();
+        while (it.hasNext()) {
+            String w = it.next();
+            scored.add(new Object[]{learned.optInt(w, 0), w});
+        }
+        Collections.sort(scored, new Comparator<Object[]>() {
+            public int compare(Object[] a, Object[] b) {
+                return Integer.compare((Integer) b[0], (Integer) a[0]);
+            }
+        });
+        for (Object[] e : scored) {
+            if (out.size() >= 4) break;
+            out.add((String) e[1]);
+        }
+        for (String w : new String[]{"the", "i", "you", "and", "thanks"}) {
+            if (out.size() >= 4) break;
+            if (!out.contains(w)) out.add(w);
+        }
+        return out;
+    }
+
+    /** After a Bangla word, keep showing next-word suggestions like Gboard. */
+    private void showAvroNextWords() {
+        if (featureBarOpen) return;
+        if (!showSuggestions || isPasswordField() || panel != PANEL_NONE) {
+            hideSuggestions();
+            return;
+        }
+        String[] common = {"ami", "tumi", "ajke", "ekhon", "bhalo", "dhonnobad",
+                "kemon", "ache", "hobe", "kore", "theke", "jonno"};
+        JSONObject learned = learnedCounts(true);
+        List<Object[]> scored = new ArrayList<>();
+        for (int i = 0; i < common.length; i++) {
+            scored.add(new Object[]{learned.optInt(common[i], 0) * 10 - i, common[i]});
+        }
+        Iterator<String> it = learned.keys();
+        while (it.hasNext()) {
+            String w = it.next();
+            boolean known = false;
+            for (String cword : common) if (cword.equals(w)) known = true;
+            if (!known) scored.add(new Object[]{learned.optInt(w, 0) * 10, w});
+        }
+        Collections.sort(scored, new Comparator<Object[]>() {
+            public int compare(Object[] a, Object[] b) {
+                return Integer.compare((Integer) b[0], (Integer) a[0]);
+            }
+        });
+        final List<String> displays = new ArrayList<>();
+        final List<String> romans = new ArrayList<>();
+        for (Object[] e : scored) {
+            if (displays.size() >= 4) break;
+            String word = (String) e[1];
+            String conv = avro != null ? avro.parse(word) : word;
+            if (!displays.contains(conv)) {
+                displays.add(conv);
+                romans.add(word);
+            }
+        }
+        showSuggestionStrip(displays, new SuggestionTap() {
+            public void onTap(String display) {
+                commitTracked(display + " ");
+                int idx = displays.indexOf(display);
+                if (idx >= 0) learnWord(true, romans.get(idx), 2);
+                showAvroNextWords();
             }
         });
     }
