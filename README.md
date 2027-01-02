@@ -1,6 +1,4 @@
-# Rayan Keys
 
-Rayan's own Android keyboard, built 1 January 2027.
 
 - **English** QWERTY layout + symbols pages, shift / caps-lock (double-tap shift)
 - **Avro Phonetic** Bangla layout: type Banglish (`ami banglay gan gai`), it
