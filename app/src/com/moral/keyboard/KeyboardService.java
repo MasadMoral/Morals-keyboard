@@ -855,17 +855,11 @@ public class KeyboardService extends InputMethodService {
         // feature bar, ‹ returns to suggestions.
         TextView toggle = new TextView(this);
         toggle.setText(featureBarOpen ? "‹" : "›");
-        toggle.setTextColor(0xFF000000);
-        toggle.setTextSize(24);
-        toggle.setTypeface(null, android.graphics.Typeface.BOLD);
+        toggle.setTextColor(keyText);
+        toggle.setTextSize(26);
         toggle.setGravity(Gravity.CENTER);
-        android.graphics.drawable.GradientDrawable circle =
-                new android.graphics.drawable.GradientDrawable();
-        circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        circle.setColor(ENTER_BG);
-        toggle.setBackground(circle);
         LinearLayout.LayoutParams toggleLp =
-                new LinearLayout.LayoutParams(dp(40), dp(40));
+                new LinearLayout.LayoutParams(dp(44), dp(52));
         toggleLp.gravity = Gravity.CENTER_VERTICAL;
         toggleLp.setMargins(dp(2), 0, dp(4), 0);
         toggle.setLayoutParams(toggleLp);
